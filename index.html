@@ -124,7 +124,6 @@
             <span class="status-dot" id="statusDot"></span><span id="statusText">连接中...</span>
         </span>
         
-        <!-- 移除了原来的本地文件加载，改为云端自动同步 -->
         <button class="btn-danger" id="btnUndo" onclick="undo()" disabled>↩️ 撤回修改</button>
         <button class="btn-outline" onclick="downloadFormat()">📄 下载格式模板</button>
         <button class="btn-primary" onclick="saveData()">☁️ 保存到云端</button>
@@ -164,7 +163,7 @@
 
     <script type="module">
         // ==========================================
-        // 🔥 Firebase 配置（请将你的配置粘贴在这里）
+        // 🔥 Firebase 配置
         // ==========================================
         const firebaseConfig = {
             apiKey: "AIzaSyCbQN3ofTiKNFw5r2PjHS_gxwwWS5wqNMI",
@@ -175,17 +174,15 @@
             appId: "1:1092531954364:web:c1393ace0984a02c4b26b9"
         };
 
-        // 初始化 Firebase
         const app = window.Firebase.initializeApp(firebaseConfig);
         const db = window.Firebase.getFirestore(app);
-        // 我们固定使用这个文档路径来存储你的知识库
         const dataDocRef = window.Firebase.doc(db, "knowledgeBase", "mainData");
 
         // === 状态管理 ===
         let currentData = {};      
         let undoStack = [];        
         let currentDay = "";       
-        let isRemoteUpdate = false; // 标记数据是否来自云端推送
+        let isRemoteUpdate = false; 
 
         // === 状态指示器 ===
         function setStatus(isOnline, text) {
@@ -197,14 +194,13 @@
         }
 
         // ==========================================
-        // 🔥 核心：监听云端数据变化（实时同步）
+        // 🔥 核心：监听云端数据变化
         // ==========================================
         window.Firebase.onSnapshot(dataDocRef, (docSnap) => {
             setStatus(true, '已连接云端');
             
             if (docSnap.exists()) {
                 const remoteData = docSnap.data();
-                // 防止本地刚写入的数据又触发一次重新渲染
                 if (JSON.stringify(remoteData) !== JSON.stringify(currentData)) {
                     isRemoteUpdate = true;
                     currentData = remoteData;
@@ -220,7 +216,6 @@
                     isRemoteUpdate = false;
                 }
             } else {
-                // 数据库不存在（第一次使用）
                 console.log("云端尚无数据，请点击保存以初始化。");
             }
         }, (error) => {
@@ -247,7 +242,7 @@
             }
         };
 
-        // --- 以下为 UI 渲染逻辑（无需更改） ---
+        // --- UI 渲染逻辑 ---
 
         window.toggleGuide = function() {
             document.getElementById('guideBannerBox').classList.toggle('active');
@@ -287,8 +282,6 @@
                 renderHistoryList();
                 renderGuide();
                 renderPreview();
-                
-                // 追加后自动保存到云端
                 window.saveData();
             } catch (err) {
                 alert("JSON 格式错误，无法追加。\n错误信息：" + err.message);
@@ -341,6 +334,7 @@
                                 <textarea id="edit-flashcards-${dayKey}">${cardsStr}</textarea>
                             </div>
                             <button class="btn-success" style="width: 100%;" onclick="saveDayEdits('${dayKey}')">✅ 保存 ${dayKey.toUpperCase()} 的修改</button>
+                            <button class="btn-danger" style="width: 100%; margin-top: 10px;" onclick="deleteDay('${dayKey}')">🗑️ 删除 ${dayKey.toUpperCase()}</button>
                         </div>
                     </div>
                 `;
@@ -384,7 +378,7 @@
             currentData.guide = { title, content };
             renderHistoryList();
             renderGuide();
-            window.saveData(); // 自动同步到云端
+            window.saveData(); 
         }
 
         window.saveDayEdits = function(dayKey) {
@@ -407,10 +401,32 @@
 
                 renderHistoryList();
                 renderPreview();
-                window.saveData(); // 自动同步到云端
+                window.saveData(); 
             } catch (err) {
                 alert("保存失败：JSON 数组格式错误。\n\n错误详情：" + err.message);
             }
+        }
+
+        // 🗑️ 删除某一天
+        window.deleteDay = function(dayKey) {
+            if (!confirm(`确定要彻底删除 ${dayKey.toUpperCase()} 的所有内容吗？此操作不可逆！`)) {
+                return;
+            }
+
+            undoStack.push(JSON.stringify(currentData));
+            if (undoStack.length > 20) undoStack.shift();
+            updateUndoButton();
+
+            delete currentData[dayKey];
+
+            const dayKeys = Object.keys(currentData).filter(k => k.startsWith('day'));
+            if (!currentData[currentDay]) {
+                currentDay = dayKeys.length > 0 ? dayKeys[0] : "";
+            }
+
+            renderHistoryList();
+            renderPreview();
+            window.saveData(); 
         }
 
         window.undo = function() {
@@ -424,7 +440,6 @@
             renderHistoryList();
             renderGuide();
             renderPreview();
-            // 撤回操作后不自动保存到云端，需要用户点保存按钮确认
         }
 
         window.updateUndoButton = function() {
