@@ -174,9 +174,9 @@
         // ==========================================
         // 🔥 Gitee 极简存储配置区
         // ==========================================
-        const GITEE_OWNER = 'messijames'; // 已改为你的用户名
+        const GITEE_OWNER = 'messijames'; // 你的 Gitee 用户名
         const GITEE_REPO = 'code-chronicle-data';
-        const GITEE_TOKEN = '9fa8f8e8e248424826bce4b710a99295'; // 已填入你的 Token
+        const GITEE_TOKEN = '9fa8f8e8e248424826bce4b710a99295'; // 你的 Gitee Token
         const FILE_PATH = 'data.json';
 
         const API_URL = `https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/contents/${FILE_PATH}`;
@@ -195,12 +195,19 @@
         }
 
         // ==========================================
-        // 📥 读取数据
+        // 📥 读取数据（自动兼容 main/master 分支）
         // ==========================================
         async function fetchData(isPolling = false) {
             try {
-                const response = await fetch(`${API_URL}?access_token=${GITEE_TOKEN}&ref=master`);
-                if (!response.ok) throw new Error("拉取失败");
+                // 先尝试读取 master 分支，如果报错会进入 catch
+                let response = await fetch(`${API_URL}?access_token=${GITEE_TOKEN}&ref=master`);
+                
+                // 如果是 404，可能是新仓库默认分支为 main，再试一次
+                if (response.status === 404) {
+                    response = await fetch(`${API_URL}?access_token=${GITEE_TOKEN}&ref=main`);
+                }
+                
+                if (!response.ok) throw new Error("拉取失败，状态码：" + response.status);
                 
                 const fileInfo = await response.json();
                 const decodedContent = decodeURIComponent(escape(atob(fileInfo.content)));
@@ -230,11 +237,11 @@
         }
 
         // ==========================================
-        // 📤 保存数据
+        // 📤 保存数据（带详细报错）
         // ==========================================
         window.saveData = async function() {
             if (Object.keys(currentData).length === 0) {
-                alert("当前没有数据可以保存！请先追加内容。");
+                alert("当前没有数据可以保存！");
                 return;
             }
             setStatus(true, '正在保存...');
@@ -249,10 +256,15 @@
                         access_token: GITEE_TOKEN,
                         content: base64Content,
                         message: "更新知识库数据",
-                        sha: window.currentSha
+                        sha: window.currentSha // 如果未获取到 sha，这里就是 undefined（允许新建）
                     })
                 });
-                if (!response.ok) throw new Error("保存失败");
+                
+                // 如果 Gitee 返回 400 等错误，把它的具体错误信息打印出来
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(`状态码 ${response.status}: ${errorData.message || JSON.stringify(errorData)}`);
+                }
                 
                 const resData = await response.json();
                 window.currentSha = resData.content.sha;
@@ -260,7 +272,7 @@
             } catch (error) {
                 console.error("保存失败:", error);
                 setStatus(false, '保存失败');
-                alert("保存到 Gitee 失败，请检查网络或 Token。\n错误信息：" + error.message);
+                alert("保存到 Gitee 失败：\n" + error.message);
             }
         };
 
@@ -429,6 +441,7 @@
             }
         }
 
+        // 🗑️ 删除某一天
         window.deleteDay = function(dayKey) {
             if (!confirm(`确定要彻底删除 ${dayKey.toUpperCase()} 的所有内容吗？此操作不可逆！`)) {
                 return;
