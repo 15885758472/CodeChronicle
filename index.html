@@ -1,18 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CodeChronicle | 企业级开发实战</title>
+    <script src="https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --primary: #3498db; --bg: #f4f7f6; --card-bg: #ffffff;
+            --text-main: #2c3e50; --text-muted: #555; --border: #ddd;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background-color: var(--bg); color: var(--text-main); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* 顶部操作栏 */
+        .toolbar { background: #fff; padding: 10px 20px; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid var(--border); box-shadow: 0 2px 5px rgba(0,0,0,0.05); z-index: 10; flex-wrap: wrap; }
+        .toolbar h1 { font-size: 1.2rem; margin-right: auto; color: var(--primary); }
+        button { padding: 8px 15px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; font-size: 0.9rem; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: #2980b9; }
+        .btn-outline { background: #fff; border: 1px solid var(--primary); color: var(--primary); }
+        .btn-outline:hover { background: #e1f0fa; }
+        .btn-danger { background: #e74c3c; color: white; }
+        .btn-danger:hover { background: #c0392b; }
+        .btn-success { background: #2ecc71; color: white; }
+        .btn-success:hover { background: #27ae60; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        /* 连接状态指示 */
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #ccc; display: inline-block; margin-right: 5px; }
+        .status-dot.online { background: #2ecc71; box-shadow: 0 0 5px #2ecc71; }
+
+        /* 主体布局 */
+        .main-container { display: flex; flex: 1; overflow: hidden; position: relative; }
+        
+        /* 左侧编辑区 */
+        .editor-panel { width: 40%; padding: 20px; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: #fafafa; transition: all 0.3s ease; overflow-y: auto; z-index: 20; }
+        .editor-panel.collapsed { width: 0; padding: 0; border-right: none; opacity: 0; overflow: hidden; }
+        
+        .append-section { display: flex; flex-direction: column; min-height: 150px; flex-shrink: 0; margin-bottom: 20px;}
+        .append-section textarea { flex: 1; width: 100%; resize: none; padding: 15px; border: 1px solid var(--border); border-radius: 8px; font-family: monospace; font-size: 14px; line-height: 1.5; outline: none; margin-top: 10px; }
+        .append-section textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(52,152,219,0.2); }
+
+        .history-section { border-top: 2px dashed var(--border); padding-top: 15px; }
+        .history-title { font-weight: bold; color: #e74c3c; margin-bottom: 15px; font-size: 1rem; }
+        
+        .day-edit-card { background: #fff; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 15px; overflow: hidden; }
+        .day-edit-header { padding: 12px 15px; background: #f8f9fa; cursor: pointer; display: flex; justify-content: space-between; font-weight: bold; color: var(--primary); user-select: none; }
+        .day-edit-header:hover { background: #eef2f5; }
+        .day-edit-body { padding: 15px; display: none; border-top: 1px solid var(--border); }
+        .day-edit-card.active .day-edit-body { display: block; }
+        
+        .guide-card .day-edit-header { color: #f57f17; background: #fff8e1; border-bottom: 1px solid #ffe082; }
+        .guide-card .day-edit-header:hover { background: #ffecb3; }
+        .guide-card .day-edit-body { background: #fffdf7; }
+        
+        .edit-group { margin-bottom: 15px; }
+        .edit-group label { display: block; font-size: 0.85rem; color: #666; margin-bottom: 5px; font-weight: bold; }
+        .edit-group input { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; outline: none; }
+        .edit-group textarea { width: 100%; height: 100px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-family: monospace; font-size: 0.85rem; line-height: 1.4; resize: vertical; outline: none; }
+        .edit-group input:focus, .edit-group textarea:focus { border-color: var(--primary); }
+
+        /* 右侧预览区 */
+        .preview-panel { flex: 1; padding: 20px; overflow-y: auto; position: relative; transition: all 0.3s ease; }
+        
+        .guide-banner { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; margin-bottom: 20px; overflow: hidden; }
+        .guide-header { padding: 12px 20px; font-weight: bold; color: #f57f17; cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; }
+        .guide-header:hover { background: #ffecb3; }
+        .guide-content { display: none; padding: 20px; border-top: 1px solid #ffe082; background: #fffdf7; line-height: 1.6; font-size: 0.95rem; }
+        .guide-banner.active .guide-content { display: block; }
+
+        /* 移动端 Tab 横滑 */
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }
+        .tabs::-webkit-scrollbar { display: none; }
+        .tab { flex-shrink: 0; background: #fff; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.05); transition: 0.2s; border: 1px solid var(--border); font-size: 0.9rem; }
+        .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+        
+        .day-content { display: none; padding: 20px; background: var(--bg); border-radius: 12px;}
+        .day-content.active { display: block; }
+
+        .day-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid var(--border); flex-wrap: wrap; gap: 10px; }
+        .day-title { font-size: 1.5rem; color: var(--primary); font-weight: bold; }
+        .btn-download-day { background: #8e44ad; color: white; padding: 10px 20px; border-radius: 8px; box-shadow: 0 4px 10px rgba(142, 68, 173, 0.3); }
+        .btn-download-day:hover { background: #732d91; transform: translateY(-2px); }
+
+        .section { background: var(--card-bg); padding: 20px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); border: 1px solid var(--border); }
+        .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 2px dashed #eee; padding-bottom: 10px; }
+        .section-title { font-size: 1.1rem; color: var(--primary); font-weight: bold; }
+        .btn-download { padding: 4px 10px; border: none; border-radius: 4px; background: #e1f0fa; color: var(--primary); cursor: pointer; font-weight: bold; font-size: 0.8rem; }
+        .btn-download:hover { background: var(--primary); color: #fff; }
+
+        .item { border-left: 4px solid #ddd; padding-left: 15px; margin-bottom: 15px; }
+        .item:last-child { margin-bottom: 0; }
+        .item-q { font-weight: bold; color: #c0392b; margin-bottom: 6px; font-size: 1rem; }
+        .item-a { color: var(--text-muted); line-height: 1.6; font-size: 0.9rem; word-wrap: break-word; }
+        .item-a code { background: #f0f0f0; padding: 2px 4px; border-radius: 4px; font-family: monospace; color: #e74c3c; word-break: break-all; }
+
+        .standard-box { background: #e8f8f5; border-left: 4px solid #1abc9c; padding: 15px; margin-bottom: 15px; border-radius: 4px; }
+        .standard-box h4 { color: #16a085; margin-bottom: 8px; font-size: 1rem; }
+        .quiz-box { background: #fdf2e9; border-left: 4px solid #e67e22; padding: 15px; border-radius: 4px; }
+        .quiz-box h4 { color: #d35400; margin-bottom: 8px; font-size: 1rem; }
+
+        .flashcard { border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: linear-gradient(135deg, #ffffff 0%, #f9fbfd 100%); margin-bottom: 12px; }
+        .fc-title { font-size: 0.95rem; font-weight: bold; color: #2c3e50; margin-bottom: 8px; border-bottom: 1px solid #eee; padding-bottom: 4px; }
+        .fc-row { display: flex; margin-bottom: 4px; font-size: 0.85rem; }
+        .fc-label { font-weight: bold; width: 60px; flex-shrink: 0; color: #d35400; }
+        .fc-content { flex-grow: 1; color: #555; }
+
+        .empty-tip { text-align: center; color: #999; margin-top: 100px; font-size: 1.1rem; }
+
+        /* 📱 移动端适配 */
+        @media (max-width: 768px) {
+            .toolbar { padding: 10px; }
+            .toolbar h1 { font-size: 1rem; width: 100%; margin-bottom: 5px; }
+            button { padding: 6px 10px; font-size: 0.8rem; flex: 1; text-align: center; }
+            .status-dot { margin-left: 5px; }
+            .editor-panel { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-right: none; }
+            .preview-panel { padding: 10px; }
+            .day-content { padding: 10px; }
+            .section { padding: 15px; }
+            .day-title { font-size: 1.2rem; }
+            .btn-download-day { padding: 6px 12px; font-size: 0.8rem; }
+            .fc-label { width: 55px; font-size: 0.8rem; }
+            .fc-content { font-size: 0.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="toolbar">
+        <h1>🛡️ CodeChronicle</h1>
+        <span style="font-size: 0.85rem; color: #666; margin-right: 15px;">
+            <span class="status-dot" id="statusDot"></span><span id="statusText">连接中...</span>
+        </span>
+        
+        <button class="btn-danger" id="btnUndo" onclick="undo()" disabled>↩️ 撤回</button>
+        <button class="btn-outline" onclick="downloadFormat()">📄 模板</button>
+        <button class="btn-primary" onclick="saveData()">☁️ 保存</button>
+        <button class="btn-outline" id="toggleEditorBtn" onclick="toggleEditor()" style="color: #8e44ad; border-color: #8e44ad;">👉 展开编辑</button>
+    </div>
+
+    <div class="main-container">
+        <!-- 左侧编辑区 -->
+        <div class="editor-panel collapsed" id="editorPanel">
+            
+            <div class="append-section">
+                <p style="margin-bottom: 5px; font-weight: bold; color: #666; font-size: 0.9rem;">
+                    ➕ <b>追加全新内容：</b>粘贴 AI 生成的新数据（如 <code>"day5": { ... }</code>）
+                </p>
+                <textarea id="appendEditor" placeholder='例如：&#10;"day5": {&#10;  "title": "Day 5: ...",&#10;  "standard": "...",&#10;  "quiz": "...",&#10;  "qas": [],&#10;  "concepts": [],&#10;  "flashcards": []&#10;}'></textarea>
+                <button class="btn-primary" style="margin-top: 10px;" onclick="appendChanges()">➕ 追加并刷新预览</button>
+            </div>
+
+            <div class="history-section">
+                <div class="history-title">📝 修改已有数据（点击展开）</div>
+                <div id="historyEditList">
+                    <p style="font-size: 0.9rem; color: #999;">等待云端数据同步...</p>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 右侧预览区 -->
+        <div class="preview-panel" id="previewContainer">
+            <div id="guideContainer"></div>
+            <div id="dayContents">
+                <div class="empty-tip">数据加载中... 如果长时间空白，请点击右上角“保存”初始化数据。</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
         // ==========================================
         // 🔥 Gitee 极简存储配置区
         // ==========================================
-        // 替换为你的 Gitee 用户名和仓库名
-        const GITEE_OWNER = '你的Gitee用户名';
+        const GITEE_OWNER = 'messijames'; // 已改为你的用户名
         const GITEE_REPO = 'code-chronicle-data';
-        const GITEE_TOKEN = '9fa8f8e8e248424826bce4b710a99295';
+        const GITEE_TOKEN = '9fa8f8e8e248424826bce4b710a99295'; // 已填入你的 Token
         const FILE_PATH = 'data.json';
 
-        // Gitee API 地址
         const API_URL = `https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/contents/${FILE_PATH}`;
 
         let currentData = {};      
         let undoStack = [];        
         let currentDay = "";       
+        let isRemoteUpdate = false; 
 
         function setStatus(isOnline, text) {
             const dot = document.getElementById('statusDot');
@@ -31,14 +203,13 @@
                 if (!response.ok) throw new Error("拉取失败");
                 
                 const fileInfo = await response.json();
-                // Gitee 返回的是 Base64 编码的文件内容，需要解码
                 const decodedContent = decodeURIComponent(escape(atob(fileInfo.content)));
                 const remoteData = JSON.parse(decodedContent || "{}");
                 
-                // 保存最新的 sha 值用于下次覆盖
                 window.currentSha = fileInfo.sha; 
 
                 if (remoteData && JSON.stringify(remoteData) !== JSON.stringify(currentData)) {
+                    isRemoteUpdate = true;
                     currentData = remoteData;
                     const dayKeys = Object.keys(currentData).filter(k => k.startsWith('day'));
                     if (!currentDay || !currentData[currentDay]) {
@@ -49,6 +220,7 @@
                     if (!isEditing) renderHistoryList();
                     renderGuide();
                     renderPreview();
+                    isRemoteUpdate = false;
                 }
                 setStatus(true, '已同步');
             } catch (error) {
@@ -62,13 +234,12 @@
         // ==========================================
         window.saveData = async function() {
             if (Object.keys(currentData).length === 0) {
-                alert("当前没有数据可以保存！");
+                alert("当前没有数据可以保存！请先追加内容。");
                 return;
             }
             setStatus(true, '正在保存...');
             try {
                 const content = JSON.stringify(currentData, null, 2);
-                // 将内容转成 Base64
                 const base64Content = btoa(unescape(encodeURIComponent(content)));
                 
                 const response = await fetch(API_URL, {
@@ -78,13 +249,13 @@
                         access_token: GITEE_TOKEN,
                         content: base64Content,
                         message: "更新知识库数据",
-                        sha: window.currentSha // 覆盖文件必须带上最新的 sha
+                        sha: window.currentSha
                     })
                 });
                 if (!response.ok) throw new Error("保存失败");
                 
                 const resData = await response.json();
-                window.currentSha = resData.content.sha; // 更新 sha
+                window.currentSha = resData.content.sha;
                 setStatus(true, '已同步');
             } catch (error) {
                 console.error("保存失败:", error);
@@ -93,10 +264,419 @@
             }
         };
 
-        // 首次拉取和轮询
+        // --- UI 渲染逻辑 ---
+
+        window.toggleGuide = function() {
+            document.getElementById('guideBannerBox').classList.toggle('active');
+        }
+
+        window.toggleEditor = function() {
+            const editor = document.getElementById('editorPanel');
+            const btn = document.getElementById('toggleEditorBtn');
+            editor.classList.toggle('collapsed');
+            btn.innerHTML = editor.classList.contains('collapsed') ? '👉 展开编辑' : '👈 收起编辑';
+        }
+
+        window.appendChanges = function() {
+            const text = document.getElementById('appendEditor').value.trim();
+            if (!text) return alert("请输入要追加的内容");
+
+            let parseText = text;
+            if (!parseText.startsWith('{')) parseText = '{' + parseText + '}';
+            parseText = parseText.replace(/,\s*}$/, '}');
+
+            try {
+                const newObj = JSON.parse(parseText);
+                const keys = Object.keys(newObj);
+                if (keys.length === 0) return;
+
+                const newKey = keys[0]; 
+                if (currentData[newKey] && !confirm(`数据中已存在 ${newKey}，是否覆盖？`)) return;
+
+                undoStack.push(JSON.stringify(currentData));
+                if (undoStack.length > 20) undoStack.shift();
+                updateUndoButton();
+
+                Object.assign(currentData, newObj);
+                if (newKey.startsWith('day')) currentDay = newKey;
+                document.getElementById('appendEditor').value = '';
+
+                renderHistoryList();
+                renderGuide();
+                renderPreview();
+                window.saveData();
+            } catch (err) {
+                alert("JSON 格式错误，无法追加。\n错误信息：" + err.message);
+            }
+        }
+
+        window.renderHistoryList = function() {
+            const listContainer = document.getElementById('historyEditList');
+            let html = '';
+            
+            const dayKeys = Object.keys(currentData).filter(k => k.startsWith('day'));
+            dayKeys.forEach(dayKey => {
+                const dayData = currentData[dayKey];
+                const titleStr = dayData.title || '';
+                const stdStr = dayData.standard || '';
+                const quizStr = dayData.quiz || '';
+                const qasStr = JSON.stringify(dayData.qas || [], null, 2);
+                const conceptsStr = JSON.stringify(dayData.concepts || [], null, 2);
+                const cardsStr = JSON.stringify(dayData.flashcards || [], null, 2);
+
+                html += `
+                    <div class="day-edit-card" id="edit-card-${dayKey}">
+                        <div class="day-edit-header" onclick="toggleEditCard('${dayKey}')">
+                            <span>📅 ${dayKey.toUpperCase()} - ${titleStr}</span>
+                            <span>▼</span>
+                        </div>
+                        <div class="day-edit-body">
+                            <div class="edit-group">
+                                <label>标题 (Title)</label>
+                                <input type="text" id="edit-title-${dayKey}" value="${titleStr.replace(/"/g, '&quot;')}">
+                            </div>
+                            <div class="edit-group">
+                                <label>🎯 合格标准 (Standard)</label>
+                                <textarea id="edit-standard-${dayKey}" style="height: 60px;">${stdStr}</textarea>
+                            </div>
+                            <div class="edit-group">
+                                <label>📝 自测题 (Quiz)</label>
+                                <textarea id="edit-quiz-${dayKey}" style="height: 60px;">${quizStr}</textarea>
+                            </div>
+                            <div class="edit-group">
+                                <label>踩坑与排错 (QAs - JSON Array)</label>
+                                <textarea id="edit-qas-${dayKey}">${qasStr}</textarea>
+                            </div>
+                            <div class="edit-group">
+                                <label>核心知识点 (Concepts - JSON Array)</label>
+                                <textarea id="edit-concepts-${dayKey}">${conceptsStr}</textarea>
+                            </div>
+                            <div class="edit-group">
+                                <label>记忆卡片 (Flashcards - JSON Array)</label>
+                                <textarea id="edit-flashcards-${dayKey}">${cardsStr}</textarea>
+                            </div>
+                            <button class="btn-success" style="width: 100%;" onclick="saveDayEdits('${dayKey}')">✅ 保存 ${dayKey.toUpperCase()} 的修改</button>
+                            <button class="btn-danger" style="width: 100%; margin-top: 10px;" onclick="deleteDay('${dayKey}')">🗑️ 删除 ${dayKey.toUpperCase()}</button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            if (currentData.guide) {
+                html += `
+                    <div class="day-edit-card guide-card" id="edit-card-guide">
+                        <div class="day-edit-header" onclick="toggleEditCard('guide')">
+                            <span>💡 进阶建议 (整体)</span>
+                            <span>▼</span>
+                        </div>
+                        <div class="day-edit-body">
+                            <div class="edit-group">
+                                <label>标题</label>
+                                <input type="text" id="edit-title-guide" value="${(currentData.guide.title || '').replace(/"/g, '&quot;')}">
+                            </div>
+                            <div class="edit-group">
+                                <label>建议内容 (HTML 格式)</label>
+                                <textarea id="edit-content-guide" style="height: 100px;">${currentData.guide.content || ''}</textarea>
+                            </div>
+                            <button class="btn-success" style="width: 100%;" onclick="saveGuideEdits()">✅ 保存建议修改</button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            listContainer.innerHTML = html || '<p style="font-size: 0.9rem; color: #999;">暂无数据，请在上方追加。</p>';
+        }
+
+        window.toggleEditCard = function(key) {
+            document.getElementById(`edit-card-${key}`).classList.toggle('active');
+        }
+
+        window.saveGuideEdits = function() {
+            const title = document.getElementById('edit-title-guide').value.trim();
+            const content = document.getElementById('edit-content-guide').value.trim();
+            undoStack.push(JSON.stringify(currentData));
+            if (undoStack.length > 20) undoStack.shift();
+            updateUndoButton();
+            currentData.guide = { title, content };
+            renderHistoryList();
+            renderGuide();
+            window.saveData(); 
+        }
+
+        window.saveDayEdits = function(dayKey) {
+            try {
+                const title = document.getElementById(`edit-title-${dayKey}`).value.trim();
+                const standard = document.getElementById(`edit-standard-${dayKey}`).value.trim();
+                const quiz = document.getElementById(`edit-quiz-${dayKey}`).value.trim();
+                const parsedQas = JSON.parse(document.getElementById(`edit-qas-${dayKey}`).value || '[]');
+                const parsedConcepts = JSON.parse(document.getElementById(`edit-concepts-${dayKey}`).value || '[]');
+                const parsedCards = JSON.parse(document.getElementById(`edit-flashcards-${dayKey}`).value || '[]');
+
+                undoStack.push(JSON.stringify(currentData));
+                if (undoStack.length > 20) undoStack.shift();
+                updateUndoButton();
+
+                currentData[dayKey] = {
+                    ...currentData[dayKey], title, standard, quiz,
+                    qas: parsedQas, concepts: parsedConcepts, flashcards: parsedCards
+                };
+
+                renderHistoryList();
+                renderPreview();
+                window.saveData(); 
+            } catch (err) {
+                alert("保存失败：JSON 数组格式错误。\n\n错误详情：" + err.message);
+            }
+        }
+
+        window.deleteDay = function(dayKey) {
+            if (!confirm(`确定要彻底删除 ${dayKey.toUpperCase()} 的所有内容吗？此操作不可逆！`)) {
+                return;
+            }
+
+            undoStack.push(JSON.stringify(currentData));
+            if (undoStack.length > 20) undoStack.shift();
+            updateUndoButton();
+
+            delete currentData[dayKey];
+
+            const dayKeys = Object.keys(currentData).filter(k => k.startsWith('day'));
+            if (!currentData[currentDay]) {
+                currentDay = dayKeys.length > 0 ? dayKeys[0] : "";
+            }
+
+            renderHistoryList();
+            renderPreview();
+            window.saveData(); 
+        }
+
+        window.undo = function() {
+            if (undoStack.length === 0) return;
+            currentData = JSON.parse(undoStack.pop());
+            const dayKeys = Object.keys(currentData).filter(k => k.startsWith('day'));
+            if (!currentDay || !currentData[currentDay] || !currentDay.startsWith('day')) {
+                currentDay = dayKeys.length > 0 ? dayKeys[0] : "";
+            }
+            updateUndoButton();
+            renderHistoryList();
+            renderGuide();
+            renderPreview();
+        }
+
+        window.updateUndoButton = function() {
+            document.getElementById('btnUndo').disabled = undoStack.length === 0;
+        }
+
+        window.renderGuide = function() {
+            const container = document.getElementById('guideContainer');
+            if (!currentData.guide) {
+                container.innerHTML = ''; return;
+            }
+            const title = currentData.guide.title || '💡 进阶建议';
+            const content = currentData.guide.content || '';
+            container.innerHTML = `
+                <div class="guide-banner" id="guideBannerBox">
+                    <div class="guide-header" onclick="toggleGuide()">
+                        <span>${title}（点击展开/收起）</span>
+                        <span>▼</span>
+                    </div>
+                    <div class="guide-content">${content}</div>
+                </div>
+            `;
+        }
+
+        window.renderPreview = function() {
+            const container = document.getElementById('dayContents');
+            const dayKeys = Object.keys(currentData).filter(k => k.startsWith('day'));
+
+            if (dayKeys.length === 0) {
+                container.innerHTML = '<div class="empty-tip">暂无每日数据，请追加内容并保存。</div>';
+                return;
+            }
+            if (!currentDay || !currentDay.startsWith('day')) currentDay = dayKeys[0];
+
+            let html = '<div class="tabs" id="tabsContainer"></div><div id="dayContentsInner"></div>';
+            container.innerHTML = html;
+
+            const tabsContainer = document.getElementById('tabsContainer');
+            const dayContentsInner = document.getElementById('dayContentsInner');
+
+            dayKeys.forEach(dayKey => {
+                const tab = document.createElement('div');
+                tab.className = `tab ${dayKey === currentDay ? 'active' : ''}`;
+                tab.innerText = `第 ${dayKey.replace('day', '')} 晚`;
+                tab.onclick = () => { currentDay = dayKey; renderPreview(); };
+                tabsContainer.appendChild(tab);
+            });
+
+            const dayData = currentData[currentDay];
+            if (!dayData) return;
+
+            const dayDiv = document.createElement('div');
+            dayDiv.className = 'day-content active';
+            dayDiv.id = `day-wrap-${currentDay}`;
+
+            const titleText = dayData.title || `Day ${currentDay.replace('day', '')}`;
+            dayDiv.innerHTML = `
+                <div class="day-header">
+                    <div class="day-title">${titleText}</div>
+                    <button class="btn-download-day" onclick="downloadDayImage('day-wrap-${currentDay}', '${titleText.replace(/\s+/g, '_')}')">📸 下载今日全图</button>
+                </div>
+            `;
+
+            if (dayData.standard || dayData.quiz) {
+                let checkHtml = `<div class="section"><div class="section-title" style="margin-bottom:15px; border-bottom: 2px dashed #eee; padding-bottom: 10px;">🎯 今日达标与自测</div>`;
+                if (dayData.standard) {
+                    checkHtml += `<div class="standard-box"><h4>✅ 合格标准</h4><div>${dayData.standard}</div></div>`;
+                }
+                if (dayData.quiz) {
+                    checkHtml += `<div class="quiz-box"><h4>💡 自测题</h4><div>${dayData.quiz}</div></div>`;
+                }
+                checkHtml += `</div>`;
+                dayDiv.innerHTML += checkHtml;
+            }
+
+            if (dayData.qas && dayData.qas.length > 0) {
+                dayDiv.appendChild(createSection('🚨 踩坑与排错记录', dayData.qas, 'qas', currentDay));
+            }
+
+            if (dayData.concepts && dayData.concepts.length > 0) {
+                dayDiv.appendChild(createSection('📚 核心知识点', dayData.concepts, 'concepts', currentDay));
+            }
+
+            if (dayData.flashcards && dayData.flashcards.length > 0) {
+                const fcSection = document.createElement('div');
+                fcSection.className = 'section';
+                fcSection.id = `sec-flashcard-${currentDay}`;
+                fcSection.innerHTML = `
+                    <div class="section-header">
+                        <div class="section-title">🧠 记忆卡片</div>
+                        <button class="btn-download" onclick="downloadImg('sec-flashcard-${currentDay}', '${currentDay}_记忆卡片')">下载版块</button>
+                    </div>
+                    <div>
+                        ${dayData.flashcards.map(card => `
+                            <div class="flashcard">
+                                <div class="fc-title">${card.title}</div>
+                                <div class="fc-row"><div class="fc-label">触发条件</div><div class="fc-content">${card.trigger}</div></div>
+                                <div class="fc-row"><div class="fc-label" style="color:#c0392b">现象</div><div class="fc-content">${card.phenomenon}</div></div>
+                                <div class="fc-row"><div class="fc-label" style="color:#27ae60">对策</div><div class="fc-content">${card.solution}</div></div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                dayDiv.appendChild(fcSection);
+            }
+
+            dayContentsInner.appendChild(dayDiv);
+        }
+
+        function createSection(title, items, type, dayKey) {
+            const sec = document.createElement('div');
+            sec.className = 'section';
+            sec.id = `sec-${type}-${dayKey}`;
+            const isQA = type === 'qas';
+            sec.innerHTML = `
+                <div class="section-header">
+                    <div class="section-title">${title}</div>
+                    <button class="btn-download" onclick="downloadImg('sec-${type}-${dayKey}', '${dayKey}_${title}')">下载版块</button>
+                </div>
+                <div>
+                    ${items.map(item => `
+                        <div class="item">
+                            <div class="item-q">${isQA ? '❓ ' : '💡 '}${item.q}</div>
+                            <div class="item-a">${item.a}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            return sec;
+        }
+
+        window.downloadImg = function(elementId, filename) {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            const btns = el.querySelectorAll('.btn-download');
+            btns.forEach(b => b.style.display = 'none');
+            html2canvas(el, { scale: 2, useCORS: true, backgroundColor: '#ffffff' }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `${filename}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                btns.forEach(b => b.style.display = 'block');
+            });
+        }
+
+        window.downloadDayImage = function(elementId, filename) {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            const btns = el.querySelectorAll('.btn-download, .btn-download-day');
+            btns.forEach(b => b.style.display = 'none');
+            const originalBg = el.style.background;
+            el.style.background = '#ffffff';
+            html2canvas(el, { scale: 2, useCORS: true, backgroundColor: '#ffffff' }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `${filename}_完整长图.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                el.style.background = originalBg;
+                btns.forEach(b => b.style.display = 'block');
+            });
+        }
+
+        // 最新格式模板下载
+        window.downloadFormat = function() {
+            const formatText = `【数据标准格式说明】
+请 AI 严格按照以下 JSON 格式输出。
+【重要要求】：在解释 concepts 和 qas 时，请务必使用**大白话和生活化的比喻**。
+
+{
+  "guide": {
+    "title": "💡 进阶建议",
+    "content": "<p>这里填你总结的全局进阶建议，支持 HTML 标签</p>"
+  },
+  "dayX": {
+    "title": "Day X: 标题",
+    "standard": "这里填学到什么程度算合格（达标标准）",
+    "quiz": "这里填一道检验自己是否掌握的自测题",
+    "qas": [ 
+      { "q": "遇到的具体报错或问题", "a": "原因分析及解决办法。尽量用大白话解释原理。可以使用 \\n 换行，用 <code>标签</code> 包裹代码。" } 
+    ],
+    "concepts": [ 
+      { "q": "知识点名称", "a": "<b>【详细版】</b>【比喻】+ 详细解释。<br><b>【略写版】</b>一句话总结。" } 
+    ],
+    "flashcards": [ 
+      { "title": "卡片标题", "trigger": "触发条件", "phenomenon": "现象", "solution": "对策" } 
+    ]
+  }
+}`;
+            const blob = new Blob([formatText], { type: 'text/plain;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'Format.txt';
+            a.click();
+        }
+
+        // ==========================================
+        // 🚀 启动应用
+        // ==========================================
+        if (window.innerWidth <= 768) {
+            document.getElementById('editorPanel').classList.add('collapsed');
+            document.getElementById('toggleEditorBtn').innerHTML = '👉 展开编辑';
+        } else {
+            document.getElementById('editorPanel').classList.remove('collapsed');
+            document.getElementById('toggleEditorBtn').innerHTML = '👈 收起编辑区';
+        }
+
+        // 首次拉取
         fetchData();
+
+        // 轮询
         setInterval(() => {
             const isEditing = document.activeElement && 
                              (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA');
             if (!isEditing) fetchData(true);
         }, 15000);
+
+    </script>
+</body>
+</html>
