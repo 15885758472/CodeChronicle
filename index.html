@@ -4,15 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>CodeChronicle | 企业级开发实战</title>
+    <!-- 引入 html2canvas 用于导出图片 -->
     <script src="https://cdn.bootcdn.net/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    
-    <!-- 引入 Firebase SDK -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-        import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-        window.Firebase = { initializeApp, getFirestore, doc, onSnapshot, setDoc };
-    </script>
-
     <style>
         :root {
             --primary: #3498db; --bg: #f4f7f6; --card-bg: #ffffff;
@@ -117,23 +110,18 @@
 
         .empty-tip { text-align: center; color: #999; margin-top: 100px; font-size: 1.1rem; }
 
-        /* 📱 移动端适配核心代码 */
+        /* 📱 移动端适配 */
         @media (max-width: 768px) {
             .toolbar { padding: 10px; }
             .toolbar h1 { font-size: 1rem; width: 100%; margin-bottom: 5px; }
             button { padding: 6px 10px; font-size: 0.8rem; flex: 1; text-align: center; }
             .status-dot { margin-left: 5px; }
-            
-            /* 在手机上，编辑区变成全屏覆盖 */
             .editor-panel { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-right: none; }
-            
             .preview-panel { padding: 10px; }
             .day-content { padding: 10px; }
             .section { padding: 15px; }
             .day-title { font-size: 1.2rem; }
             .btn-download-day { padding: 6px 12px; font-size: 0.8rem; }
-            
-            /* 卡片里的行距稍微缩小，防止超出屏幕 */
             .fc-label { width: 55px; font-size: 0.8rem; }
             .fc-content { font-size: 0.8rem; }
         }
@@ -183,30 +171,39 @@
         </div>
     </div>
 
-    <script type="module">
+    <script>
         // ==========================================
-        // 🔥 Firebase 配置
+        // 🔥 ModelScope-DataBox 配置区
         // ==========================================
-        const firebaseConfig = {
-            apiKey: "AIzaSyCbQN3ofTiKNFw5r2PjHS_gxwwWS5wqNMI",
-            authDomain: "codechronicle-fbdb4.firebaseapp.com",
-            projectId: "codechronicle-fbdb4",
-            storageBucket: "codechronicle-fbdb4.firebasestorage.app",
-            messagingSenderId: "1092531954364",
-            appId: "1:1092531954364:web:c1393ace0984a02c4b26b9"
-        };
+        // 1. 替换为你部署成功后得到的专属域名
+        const DATABOX_BASE_URL = 'https://messijames-code-chronicle-databox.ms.show'; 
+        
+        // 2. 替换为你刚刚生成的「写权限 Token」 (形如 ms-xxx)
+        const MODELSCOPE_TOKEN = 'ms-7140a58b-c3c9-4da9-8e89-2f16ce969619'; 
+        
+        // 3. 云端存储文件的路径（保持默认即可）
+        const DATA_FILE_PATH = 'knowledge/data.json'; 
 
-        const app = window.Firebase.initializeApp(firebaseConfig);
-        const db = window.Firebase.getFirestore(app);
-        const dataDocRef = window.Firebase.doc(db, "knowledgeBase", "mainData");
+        // ------------------------------------------
+        // 以下为系统逻辑，无需修改
+        // ------------------------------------------
+        
+        // 构建 API 地址
+        const READ_API_URL = `${DATABOX_BASE_URL}/data/${DATA_FILE_PATH}`;
+        const WRITE_API_URL = `${DATABOX_BASE_URL}/api/file/${DATA_FILE_PATH}`;
 
-        // === 状态管理 ===
+        // 统一请求头
+        const getHeaders = () => ({
+            'Authorization': `Bearer ${MODELSCOPE_TOKEN}`,
+            'Content-Type': 'application/json'
+        });
+
         let currentData = {};      
         let undoStack = [];        
         let currentDay = "";       
         let isRemoteUpdate = false; 
 
-        // === 状态指示器 ===
+        // 状态指示器
         function setStatus(isOnline, text) {
             const dot = document.getElementById('statusDot');
             const txt = document.getElementById('statusText');
@@ -216,14 +213,22 @@
         }
 
         // ==========================================
-        // 🔥 核心：监听云端数据变化
+        // 📥 读取数据
         // ==========================================
-        window.Firebase.onSnapshot(dataDocRef, (docSnap) => {
-            setStatus(true, '已连接云端');
-            
-            if (docSnap.exists()) {
-                const remoteData = docSnap.data();
-                if (JSON.stringify(remoteData) !== JSON.stringify(currentData)) {
+        async function fetchData(isPolling = false) {
+            try {
+                const response = await fetch(READ_API_URL, { headers: getHeaders() });
+                if (!response.ok) {
+                    if (response.status === 404) {
+                        console.log("云端尚无数据，请点击保存以初始化。");
+                        setStatus(true, '已连接（等待初始化）');
+                        return;
+                    }
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const remoteData = await response.json();
+                
+                if (remoteData && JSON.stringify(remoteData) !== JSON.stringify(currentData)) {
                     isRemoteUpdate = true;
                     currentData = remoteData;
                     
@@ -232,21 +237,25 @@
                         currentDay = dayKeys.length > 0 ? dayKeys[0] : "";
                     }
                     
-                    renderHistoryList();
+                    // 如果用户正在编辑，暂不重绘左侧（防止打字被打断）
+                    const isEditing = document.activeElement && 
+                                     (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA');
+                    if (!isEditing) {
+                        renderHistoryList();
+                    }
                     renderGuide();
                     renderPreview();
                     isRemoteUpdate = false;
                 }
-            } else {
-                console.log("云端尚无数据，请点击保存以初始化。");
+                setStatus(true, '已同步');
+            } catch (error) {
+                console.error("读取失败:", error);
+                setStatus(false, '读取失败');
             }
-        }, (error) => {
-            console.error("监听失败:", error);
-            setStatus(false, '连接失败');
-        });
+        }
 
         // ==========================================
-        // ☁️ 保存到云端
+        // 📤 保存数据
         // ==========================================
         window.saveData = async function() {
             if (Object.keys(currentData).length === 0) {
@@ -255,12 +264,17 @@
             }
             setStatus(true, '正在保存...');
             try {
-                await window.Firebase.setDoc(dataDocRef, currentData);
-                setStatus(true, '已连接云端');
+                const response = await fetch(WRITE_API_URL, {
+                    method: 'PUT',
+                    headers: getHeaders(),
+                    body: JSON.stringify(currentData)
+                });
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                setStatus(true, '已同步');
             } catch (error) {
                 console.error("保存失败:", error);
                 setStatus(false, '保存失败');
-                alert("保存到云端失败，请检查网络或 Firestore 权限设置。\n错误信息：" + error.message);
+                alert("保存到云端失败，请检查网络或 DataBox 配置。\n错误信息：" + error.message);
             }
         };
 
@@ -274,7 +288,6 @@
             const editor = document.getElementById('editorPanel');
             const btn = document.getElementById('toggleEditorBtn');
             editor.classList.toggle('collapsed');
-            // 如果是手机端，文字逻辑保持一致
             btn.innerHTML = editor.classList.contains('collapsed') ? '👉 展开编辑' : '👈 收起编辑';
         }
 
@@ -625,6 +638,7 @@
             });
         }
 
+        // 最新格式模板下载
         window.downloadFormat = function() {
             const formatText = `【数据标准格式说明】
 请 AI 严格按照以下 JSON 格式输出。
@@ -633,15 +647,21 @@
 {
   "guide": {
     "title": "💡 进阶建议",
-    "content": "<p>这里是整体的进阶建议</p>"
+    "content": "<p>这里填你总结的全局进阶建议，支持 HTML 标签</p>"
   },
   "dayX": {
     "title": "Day X: 标题",
-    "standard": "这里填学到什么程度算合格",
-    "quiz": "这里填自测题",
-    "qas": [ { "q": "问题", "a": "解决" } ],
-    "concepts": [ { "q": "知识点", "a": "解释" } ],
-    "flashcards": [ { "title": "标题", "trigger": "条件", "phenomenon": "现象", "solution": "对策" } ]
+    "standard": "这里填学到什么程度算合格（达标标准）",
+    "quiz": "这里填一道检验自己是否掌握的自测题",
+    "qas": [ 
+      { "q": "遇到的具体报错或问题", "a": "原因分析及解决办法。尽量用大白话解释原理。可以使用 \\n 换行，用 <code>标签</code> 包裹代码。" } 
+    ],
+    "concepts": [ 
+      { "q": "知识点名称", "a": "<b>【详细版】</b>【比喻】+ 详细解释。<br><b>【略写版】</b>一句话总结。" } 
+    ],
+    "flashcards": [ 
+      { "title": "卡片标题", "trigger": "触发条件", "phenomenon": "现象", "solution": "对策" } 
+    ]
   }
 }`;
             const blob = new Blob([formatText], { type: 'text/plain;charset=utf-8' });
@@ -651,15 +671,31 @@
             a.click();
         }
 
-        // 📱 初始化：如果是手机端访问，默认收起编辑区
+        // ==========================================
+        // 🚀 启动应用
+        // ==========================================
+        // 初始化适配手机端
         if (window.innerWidth <= 768) {
             document.getElementById('editorPanel').classList.add('collapsed');
             document.getElementById('toggleEditorBtn').innerHTML = '👉 展开编辑';
         } else {
-            // 电脑端默认展开
             document.getElementById('editorPanel').classList.remove('collapsed');
             document.getElementById('toggleEditorBtn').innerHTML = '👈 收起编辑区';
         }
+
+        // 首次拉取数据
+        fetchData();
+
+        // ⏱️ 开启轮询（每 15 秒拉取一次实现同步）
+        setInterval(() => {
+            // 如果用户不在编辑状态，就静默拉取更新
+            const isEditing = document.activeElement && 
+                             (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA');
+            if (!isEditing) {
+                fetchData(true);
+            }
+        }, 15000);
+
     </script>
 </body>
 </html>
